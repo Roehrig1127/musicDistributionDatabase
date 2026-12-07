@@ -1,5 +1,4 @@
-from .queryManagement import executeQuery
-
+from backend.queryManagement import executeQuery
 
 def _requiredInput(prompt):
     while True:
