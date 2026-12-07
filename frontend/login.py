@@ -9,6 +9,13 @@ def _requiredInput(prompt):
 
 
 def login():
+    """
+    Logs the user in, returns of the following form:
+
+    1. ("L", listener_username) if the user is a listener
+    2. ("A", artist_username) is the user is an artist
+    """
+
     print("Welcome to the Music Distribution Database!")
     handlers = {"L": listenerLogin, "A": artistLogin, "N": newUser}
     while True:
@@ -28,7 +35,7 @@ def listenerLogin():
         )
         if listeners:
             print(f"Welcome, {listeners[0][0]}!")
-            return listeners[0]
+            return ("L", listeners[0])
         print("No listener found with that username. Please try again.")
 
 
@@ -46,7 +53,7 @@ def artistLogin():
         )
         if artists:
             print(f"Welcome, {artists[0][1]}!")
-            return artists[0]
+            return ("A", artists[0])
         print("No artist found with that ID. Please try again.")
 
 
@@ -74,7 +81,7 @@ def newUser():
             (username, email, bio),
         )[0]
         print(f"Listener account created. Your username is {listener[0]}.")
-        return listener
+        return ("L", listener)
 
     name = _requiredInput("Artist name: ")
     email = _requiredInput("Email: ")
@@ -87,4 +94,4 @@ def newUser():
         (name, email, bio, genre),
     )[0]
     print(f"Artist account created. Your artist ID is {artist[0]}.")
-    return artist
+    return ("A", artist)

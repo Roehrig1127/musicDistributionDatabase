@@ -11,8 +11,18 @@ def main():
 
     queryManagement.database = args.database
 
-    login()
+    userInfo = login()
 
+    #At this point, userInfo holds info on whether the user is a listener or artist
+    #and what their primary key is
+
+    if userInfo[0] == "L":
+        #Listener menu popup
+        pass
+        
+    if userInfo[0] == "A":
+        #Artist menu popup
+        pass
 
 
 if __name__ == "__main__":
