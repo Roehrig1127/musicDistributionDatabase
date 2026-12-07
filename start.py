@@ -1,7 +1,7 @@
 import argparse
 
 from backend import queryManagement
-from backend.login import login
+from frontend.login import login
 
 
 def main():
