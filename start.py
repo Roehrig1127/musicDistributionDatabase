@@ -1,0 +1,29 @@
+import argparse
+
+from backend import queryManagement
+from frontend.login import login
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Run with the specified SQLite database.")
+    parser.add_argument("database", help="Path to the SQLite database file")
+    args = parser.parse_args()
+
+    queryManagement.database = args.database
+
+    userInfo = login()
+
+    #At this point, userInfo holds info on whether the user is a listener or artist
+    #and what their primary key is
+
+    if userInfo[0] == "L":
+        #Listener menu popup
+        pass
+        
+    if userInfo[0] == "A":
+        #Artist menu popup
+        pass
+
+
+if __name__ == "__main__":
+    main()
