@@ -10,6 +10,7 @@ def openConnection(_dbFile):
     conn = None
     try:
         conn = sqlite3.connect(_dbFile)
+        conn.execute("PRAGMA foreign_keys = ON;")
     except Error as e:
         raise(e)
 
@@ -56,6 +57,7 @@ def executeBulkRead(query, parameters = ()):
     curr = _conn.cursor()
 
     try:
+        curr.execute("PRAGMA query_only = ON;")
         ret = []
         for values in parameters:
             curr.execute(query, values)
