@@ -45,10 +45,10 @@ def executeQuery(query, parameters = ()):
 
     return ret
 
-def executeBulkRead(query, parameters = []):
+def executeBulkRead(query, parameters = ()):
     """
     Sample Usage:
-    executeBulkQueries('SELECT post_timestamp as Timestamp, post_body as BodyFROM Post WHERE artist_ID = ? AND artist_genre = ?;', [(1, pop), (2, experimental)])
+    executeBulkRead('SELECT post_timestamp as Timestamp, post_body as BodyFROM Post WHERE artist_ID = ? AND artist_genre = ?;', [(1, pop), (2, experimental)])
     Output:
     A 2D array containing the output table of each query as tuples
     """
