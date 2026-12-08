@@ -3,6 +3,8 @@ import argparse
 from backend import queryManagement
 from frontend.login import login
 
+from listener import displayListenerInfo
+
 
 def main():
     parser = argparse.ArgumentParser(description="Run with the specified SQLite database.")
@@ -18,6 +20,7 @@ def main():
 
     if userInfo[0] == "L":
         #Listener menu popup
+        displayListenerInfo(userInfo[1][0])
         pass
         
     if userInfo[0] == "A":

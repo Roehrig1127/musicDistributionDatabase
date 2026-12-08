@@ -1,0 +1,518 @@
+from backend.queryManagement import executeQuery
+from rich import print
+from rich.panel import Panel
+from rich.markup import escape
+from typing import Callable
+
+### Helpers
+
+def _fmtLength(ms):
+    if ms is None:
+        return "?:??"
+    seconds = ms // 1000
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def _fmtPrice(price):
+    return "Free" if float(price) == 0 else f"${float(price):.2f}"
+
+
+def _fmtDate(date):
+    return str(date)[:10] if date else "?"
+
+
+def _menu(title: str, build: Callable[[], tuple[str, dict]], backKey='b', backLabel="Back"):
+    # build function should return a message for the top of the menu and the actions that you can select from
+    while True:
+        msg, actions = build()
+        if msg:
+            msg += "\n\n"
+
+        msg += "Choose an action:"
+        for key, (label, _) in actions.items():
+            msg += f"\n{key}. {label}"
+        msg += f"\n{backKey}. {backLabel}"
+        print(Panel(msg, title=escape(title)))
+
+        key = input("> ").strip().lower()
+        if key == backKey:
+            return
+        if key in actions:
+            actions[key][1]()
+        else:
+            print("Invalid input, try again")
+
+def user_choice(rows, fmt: Callable, title: str, emptyMsg="Nothing to show."):
+    if not rows:
+        print(Panel(emptyMsg, title=title))
+    msg = ''
+    for i, row in enumerate(rows, 1):
+        msg += f"\n{i}. {fmt(row)}"
+    print(Panel(msg, title=title))
+
+    # user selection
+    while True:
+        choice = input("Choose one (leave blank to return):")
+        if not choice:
+            return None
+        if choice.isdigit() and 1 <= int(choice) <= len(rows):
+            return rows[int(choice) - 1]
+        return "Invalid input"
+
+def _fmtArtistRow(row):
+    # row: (artist_ID, artist_name, artist_genre, ...)
+    return f"{escape(row[1])} [dim]({escape(row[2] or 'no genre')})[/dim]"
+
+
+def _fmtReleaseRow(row):
+    # row: (release_title, release_date, artist_name, ...)
+    return f"{escape(row[0])} [dim]by {escape(row[2])}, {_fmtDate(row[1])}[/dim]"
+
+
+def _ownsRelease(username, title, date):
+    return bool(executeQuery("""
+        SELECT 1
+        FROM ListenerCollection
+        WHERE listener_username = ? AND release_title = ? AND release_date = ?
+    """, (username, title, date)))
+
+
+def _isFollowing(username, artistID):
+    return bool(executeQuery("""
+        SELECT 1
+        FROM ListenerFollows
+        WHERE listener_username = ? AND artist_ID = ?
+    """, (username, artistID)))
+
+
+### Listener menu
+
+def displayListenerInfo(listener_username):
+    username = listener_username
+
+    def build():
+        bio = executeQuery("""
+            SELECT listener_bio
+            FROM Listener
+            WHERE listener_username = ?
+        """, (username,))[0][0]
+        msg = f"About me: {escape(bio or '(no bio)')}"
+
+        actions: dict[str, tuple[str, Callable]] = {
+            '1': ("View collection", lambda: viewCollection(username)),
+            '2': ("Followed artists", lambda: followedArtists(username)),
+            '3': ("View feed", lambda: viewFeed(username)),
+            '4': ("Look up artists", lambda: lookUpArtists(username)),
+            '5': ("Recommended artists", lambda: recommendedArtists(username)),
+            '6': ("My stats & purchases", lambda: viewStats(username)),
+        }
+        return msg, actions
+
+    _menu(username, build, backKey='q', backLabel="Log out")
+    print("Logged out. Goodbye!")
+
+
+### User data stuff
+
+def viewCollection(username):
+    res = executeQuery("""
+        SELECT DISTINCT lc.release_title, lc.release_date, a.artist_name
+        FROM ListenerCollection AS lc
+        JOIN MusicRelease AS r
+            ON r.release_title = lc.release_title
+            AND r.release_date = lc.release_date
+        JOIN Artist AS a ON a.artist_ID = r.release_artist
+        WHERE lc.listener_username = ?
+        ORDER BY a.artist_name, lc.release_date
+    """, (username,))
+    row = user_choice(res, _fmtReleaseRow, "Collection", "Your collection is empty. Look up an artist to buy some music!")
+    if row:
+        viewRelease(username, row[0], row[1])
+
+
+def followedArtists(username):
+    res = executeQuery("""
+        SELECT artist_ID, artist_name, artist_genre
+        FROM ListenerFollows
+        NATURAL JOIN Artist
+        WHERE listener_username = ?
+        ORDER BY artist_name
+    """, (username,))
+    row = user_choice(res, _fmtArtistRow, "Followed artists", "You aren't following anyone yet.")
+    if row:
+        viewArtist(username, row[0])
+
+
+def viewFeed(username):
+    # Statement 26 (most recent post per artist), limited to followed artists
+    res = executeQuery("""
+        SELECT Artist.artist_ID, artist_name, post_timestamp, post_body
+        FROM (
+            SELECT artist_id, MAX(post_timestamp) [latest]
+            FROM Post
+            WHERE artist_id IN (
+                SELECT artist_ID FROM ListenerFollows WHERE listener_username = ?
+            )
+            GROUP BY artist_id
+            HAVING latest IS NOT NULL
+        ) S JOIN Artist ON Artist.artist_id = S.artist_id
+        JOIN Post ON Post.artist_id = Artist.artist_id
+        WHERE post_timestamp = latest
+        ORDER BY post_timestamp DESC
+    """, (username,))
+    row = user_choice(
+        res,
+        lambda r: f"[bold]{escape(r[1])}[/bold] [dim]{r[2]}[/dim]\n   {escape(r[3] or '')}",
+        "Feed: latest from artists you follow",
+        "No posts yet. Follow some artists to fill your feed!",
+    )
+    if row:
+        viewArtist(username, row[0])
+
+
+### Artists
+
+def lookUpArtists(username):
+    term = input("Artist name or genre: ").strip()
+    res = executeQuery("""
+        SELECT artist_ID, artist_name, artist_genre
+        FROM Artist
+        WHERE artist_name LIKE ? OR artist_genre LIKE ?
+        ORDER BY artist_name
+    """,(f"%{term}%", f"%{term}%"))
+    # Use the search term to check name and genre
+    row = user_choice(res, _fmtArtistRow, f"Artists matching '{term}'","No artists found")
+    if row:
+        viewArtist(username, row[0])
+
+
+def recommendedArtists(username):
+    # Statement 28 (with follower overlap)
+    res = executeQuery("""
+        SELECT a.artist_ID, a.artist_name, a.artist_genre, COUNT(*) [Overlap]
+        FROM ListenerFollows AS mine
+        JOIN ListenerFollows AS others
+            ON others.artist_ID = mine.artist_ID
+            AND others.listener_username <> mine.listener_username
+        JOIN ListenerFollows AS rec
+            ON rec.listener_username = others.listener_username
+        JOIN Artist AS a ON a.artist_ID = rec.artist_ID
+        WHERE mine.listener_username = ?
+          AND rec.artist_ID NOT IN (
+              SELECT artist_ID FROM ListenerFollows WHERE listener_username = ?
+          )
+        GROUP BY a.artist_ID
+        ORDER BY Overlap DESC, a.artist_name
+        LIMIT 10
+    """, (username, username))
+    row = user_choice(res, _fmtArtistRow, "Recommended for you",
+                  "No recommendations yet. Follow some artists first!")
+    if row:
+        viewArtist(username, row[0])
+
+
+def viewArtist(username, artistID):
+    def build():
+        name, bio, genre = executeQuery("""
+            SELECT artist_name, artist_bio, artist_genre
+            FROM Artist
+            WHERE artist_ID = ?
+        """, (artistID,))[0]
+        followers = executeQuery("""
+            SELECT COUNT(*) FROM ListenerFollows WHERE artist_ID = ?
+        """, (artistID,))[0][0]
+
+        following = _isFollowing(username, artistID)
+
+        msg = (f"[bold]{escape(name)}[/bold]\n"
+               f"Genre: {escape(genre or 'N/A')}\n"
+               f"Followers: {followers}" + ("  [green](following)[/green]" if following else "") +
+               f"\n\n{escape(bio or '(no bio)')}")
+
+        actions = {
+            '1': ("Unfollow" if following else "Follow", lambda: toggleFollow(username, artistID, name)),
+            '2': ("Discography", lambda: artistDiscography(username, artistID, name)),
+            '3': ("Posts", lambda: artistPosts(artistID, name)),
+            '4': ("Collaborators", lambda: artistCollaborators(username, artistID, name)),
+            '5': ("Similar artists", lambda: similarArtists(username, artistID, name)),
+        }
+        return msg, actions
+
+    _menu("Artist", build)
+
+
+def toggleFollow(username, artistID, name):
+    if _isFollowing(username, artistID):
+        executeQuery("""
+            DELETE FROM ListenerFollows
+            WHERE listener_username = ? AND artist_ID = ?
+        """, (username, artistID))
+        print(f"Unfollowed {escape(name)}.")
+    else:
+        executeQuery("""
+            INSERT INTO ListenerFollows (listener_username, artist_ID)
+            VALUES (?, ?)
+        """, (username, artistID))
+        print(f"[green]Now following {escape(name)}![/green]")
+
+
+def artistDiscography(username, artistID, name):
+    # Statement 9: Artist discography
+    res = executeQuery("""
+        SELECT release_title [Title], release_date [Date], release_type, release_price
+        FROM MusicRelease
+        WHERE release_artist = ?
+        ORDER BY release_date DESC
+    """, (artistID,))
+    row = user_choice(
+        res,
+        lambda r: f"{escape(r[0])} [dim]({r[2]}, {_fmtDate(r[1])}, {_fmtPrice(r[3])})[/dim]",
+        f"{name}: Discography",
+        "This artist has no releases.",
+    )
+    if row:
+        viewRelease(username, row[0], row[1])
+
+
+def artistPosts(artistID, name):
+    # Statement 1: Posts from an artist
+    res = executeQuery("""
+        SELECT post_timestamp as Timestamp, post_body as Body
+        FROM Post
+        WHERE artist_ID = ?
+        ORDER BY post_timestamp DESC
+    """, (artistID,))
+    msg = "\n\n".join(f"[dim]{r[0]}[/dim]\n{escape(r[1] or '')}" for r in res)
+    print(Panel(msg or "No posts yet.", title=escape(f"{name}: Posts")))
+
+
+def artistCollaborators(username, artistID, name):
+    # Statement 11: Artists credited on tracks released by this artist
+    res = executeQuery("""
+        SELECT DISTINCT a.artist_ID, a.artist_name, a.artist_genre
+        FROM Artist AS a
+        JOIN TrackCredits AS tc ON tc.artist_ID = a.artist_ID
+        JOIN Track AS t ON t.track_ID = tc.track_ID
+        JOIN MusicRelease AS r
+            ON r.release_title = t.released_on_title
+            AND r.release_date = t.released_on_date
+        WHERE r.release_artist = ? AND a.artist_ID <> ?
+    """, (artistID, artistID))
+    row = user_choice(res, _fmtArtistRow, f"{name}: Collaborators", "No collaborators found.")
+    if row:
+        viewArtist(username, row[0])
+
+
+def similarArtists(username, artistID, name):
+    # Statement 28: Artists with the highest overlap in followers
+    res = executeQuery("""
+        SELECT B.artist_ID, artist_name, artist_genre, COUNT(A.listener_username) [Overlap]
+        FROM ListenerFollows A
+        JOIN ListenerFollows B ON A.listener_username = B.listener_username
+            AND A.artist_ID <> B.artist_ID
+        JOIN Artist ON Artist.artist_ID = B.artist_ID
+        WHERE A.artist_ID = ?
+        GROUP BY B.artist_ID
+        ORDER BY Overlap DESC
+        LIMIT 5
+    """, (artistID,))
+    row = user_choice(res,
+                  lambda r: f"{_fmtArtistRow(r)} - {r[3]} shared followers",
+                  f"Fans of {name} also follow",
+                  "No similar artists found.")
+    if row:
+        viewArtist(username, row[0])
+
+
+# Music
+
+def viewRelease(username, title, date):
+    def build():
+        info = executeQuery("""
+            SELECT release_description, release_price, release_type,
+                   artist_ID, artist_name
+            FROM MusicRelease
+            JOIN Artist ON artist_ID = release_artist
+            WHERE release_title = ? AND release_date = ?
+        """, (title, date))[0]
+        desc, price, rtype, artistID, artistName = info
+        tracks = _releaseTracks(title, date)
+        owned = _ownsRelease(username, title, date)
+
+        msg = (f"[bold]{escape(title)}[/bold] by {escape(artistName)}\n"
+               f"{rtype} - released {_fmtDate(date)} - {_fmtPrice(price)}"
+               + ("  [green](in your collection)[/green]" if owned else "")
+               + f"\n\n{escape(desc or '')}\n\nTracks:")
+        for i, t in enumerate(tracks, 1):
+            msg += f"\n  {i}. {escape(t[1])} [dim]{_fmtLength(t[2])}[/dim]"
+        if not tracks:
+            msg += "\n  (no tracks)"
+
+        actions = {}
+        if owned:
+            actions['1'] = ("Listen to a track",
+                            lambda: listenToTrack(tracks, artistName))
+            actions['2'] = ("Listen to the whole release",
+                            lambda: listenToRelease(tracks, title, artistName))
+        else:
+            label = "Add to collection (free)" if float(price) == 0 else f"Buy ({_fmtPrice(price)})"
+            actions['1'] = (label, lambda: buyRelease(username, title, date, price,
+                                                      artistID, artistName))
+        actions['3'] = ("View track credits", lambda: trackCredits(tracks))
+        actions['4'] = ("Go to artist", lambda: viewArtist(username, artistID))
+        return msg, actions
+
+    _menu("Release", build)
+
+
+def _releaseTracks(title, date):
+    return executeQuery("""
+        SELECT track_ID, track_title, track_length
+        FROM Track
+        WHERE released_on_title = ? AND released_on_date = ?
+        ORDER BY track_ID
+    """, (title, date))
+
+
+def buyRelease(username, title, date, price, artistID, artistName):
+    price = float(price)
+
+    while True:
+        raw = input(f"Amount to pay (minimum {_fmtPrice(price)}, Enter for {_fmtPrice(price)}): $").strip()
+        if not raw:
+            amount = price
+            break
+        try:
+            amount = round(float(raw), 2)
+        except ValueError:
+            print("[red]Please enter a number.[/red]")
+            continue
+        if amount < price:
+            print(f"[red]Amount must be at least {_fmtPrice(price)}.[/red]")
+            continue
+        break
+
+    message = input(f"Message to {artistName} (optional): ").strip() or None
+    confirm = input(f"Confirm purchase of '{title}' for ${amount:.2f}? (y/n): ").strip().lower()
+    if confirm != 'y':
+        print("Purchase cancelled.")
+        return
+
+    executeQuery("""
+        INSERT INTO Transactions (transaction_timestamp, transaction_amount,
+            transaction_message, artist_ID, listener_username, release_title, release_date)
+        VALUES (datetime('now'), ?, ?, ?, ?, ?, ?)
+    """, (amount, message, artistID, username, title, date))
+
+    # Statement 23 defines a trigger that does this automatically; the guard
+    # keeps us from adding a duplicate row if that trigger is installed.
+    executeQuery("""
+        INSERT INTO ListenerCollection (listener_username, release_title, release_date)
+        SELECT ?, ?, ?
+        WHERE NOT EXISTS (
+            SELECT 1 FROM ListenerCollection
+            WHERE listener_username = ? AND release_title = ? AND release_date = ?
+        )
+    """, (username, title, date, username, title, date))
+
+    print(f"[green]'{escape(title)}' was added to your collection![/green]")
+
+
+def _listen(trackTitle, artistName, length):
+    print(f"[cyan] Listened to \"{escape(trackTitle)}\" by {escape(artistName)} "
+          f"({_fmtLength(length)})[/cyan]")
+
+
+def listenToTrack(tracks, artistName):
+    row = user_choice(tracks,
+                  lambda t: f"{escape(t[1])} [dim]{_fmtLength(t[2])}[/dim]",
+                  "Pick a track", "This release has no tracks.")
+    if row:
+        _listen(row[1], artistName, row[2])
+
+
+def listenToRelease(tracks, title, artistName):
+    if not tracks:
+        print("This release has no tracks.")
+        return
+    for t in tracks:
+        _listen(t[1], artistName, t[2])
+    total = sum(t[2] or 0 for t in tracks)
+    print(f"Finished listening to '{escape(title)}' ({_fmtLength(total)} total).")
+
+
+def trackCredits(tracks):
+    row = user_choice(tracks,
+                  lambda t: f"{escape(t[1])} [dim]{_fmtLength(t[2])}[/dim]",
+                  "Pick a track", "This release has no tracks.")
+    if not row:
+        return
+    # Statement 16: Full credits of a track
+    res = executeQuery("""
+        SELECT artist_name [Artist], artist_role [Role]
+        FROM Artist [a]
+        JOIN TrackCredits [tc] ON tc.artist_id = a.artist_id
+        WHERE track_ID = ?
+    """, (row[0],))
+    msg = "\n".join(f"{escape(r[0])} - {escape(r[1] or 'N/A')}" for r in res)
+    print(Panel(msg or "No credits listed.", title=escape(f"Credits: {row[1]}")))
+
+
+# Stats
+
+def viewStats(username):
+    collectionSize = executeQuery("""
+        SELECT COUNT(*) FROM ListenerCollection WHERE listener_username = ?
+    """, (username,))[0][0]
+    followingCount = executeQuery("""
+        SELECT COUNT(*) FROM ListenerFollows WHERE listener_username = ?
+    """, (username,))[0][0]
+
+    # Statement 18: Number of liked genres
+    numGenres = executeQuery("""
+        SELECT COUNT(DISTINCT artist_genre) [num_genres]
+        FROM ListenerFollows
+        NATURAL JOIN Artist
+        WHERE listener_username = ?
+    """, (username,))[0][0]
+
+    purchases, spent = executeQuery("""
+        SELECT COUNT(*), COALESCE(SUM(transaction_amount), 0)
+        FROM Transactions
+        WHERE listener_username = ?
+    """, (username,))[0]
+
+    # Statement 29: Favorite artists
+    favorites = executeQuery("""
+        WITH BoughtReleases AS (
+            SELECT release_artist, COUNT(*) [releases]
+            FROM ListenerCollection NATURAL JOIN MusicRelease
+            WHERE listener_username = ?
+            GROUP BY release_artist
+        )
+        SELECT artist_name, releases
+        FROM BoughtReleases
+        JOIN Artist ON artist_ID = release_artist
+        WHERE releases = (SELECT MAX(releases) FROM BoughtReleases)
+    """, (username,))
+
+    recent = executeQuery("""
+        SELECT transaction_timestamp, release_title, transaction_amount
+        FROM Transactions
+        WHERE listener_username = ?
+        ORDER BY transaction_timestamp DESC
+        LIMIT 5
+    """, (username,))
+
+    msg = (f"Releases in collection: {collectionSize}\n"
+           f"Artists followed: {followingCount} across {numGenres} genres\n"
+           f"Purchases: {purchases} (${float(spent):.2f} total)\n")
+    if favorites:
+        names = ", ".join(escape(f[0]) for f in favorites)
+        msg += f"Favorite artist(s): {names} ({favorites[0][1]} releases)\n"
+    msg += "\nRecent purchases:"
+    for r in recent:
+        msg += f"\n  [dim]{_fmtDate(r[0])}[/dim] {escape(r[1] or '(deleted release)')} - ${float(r[2]):.2f}"
+    if not recent:
+        msg += "\n  (none)"
+    print(Panel(msg, title="My stats"))
