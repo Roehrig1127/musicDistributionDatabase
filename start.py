@@ -21,7 +21,6 @@ def main():
     if userInfo[0] == "L":
         #Listener menu popup
         displayListenerInfo(userInfo[1][0])
-        pass
         
     if userInfo[0] == "A":
         #Artist menu popup

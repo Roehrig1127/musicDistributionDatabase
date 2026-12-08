@@ -75,6 +75,7 @@ def newUser():
             print("That username is already taken. Please choose another.")
         email = _requiredInput("Email: ")
         bio = input("Bio (optional): ").strip() or None
+        # Statement 3: Insert a New Listener
         listener = executeQuery(
             "INSERT INTO Listener (listener_username, listener_email, listener_bio) "
             "VALUES (?, ?, ?) RETURNING listener_username, listener_email, listener_bio;",
