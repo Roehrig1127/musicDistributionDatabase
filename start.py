@@ -4,6 +4,7 @@ from backend import queryManagement
 from frontend.login import login
 
 from listener import displayListenerInfo
+from artist import displayArtistInfo
 
 
 def main():
@@ -23,8 +24,7 @@ def main():
         displayListenerInfo(userInfo[1][0])
         
     if userInfo[0] == "A":
-        #Artist menu popup
-        pass
+        displayArtistInfo(userInfo[1][0])
 
 
 if __name__ == "__main__":

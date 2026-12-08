@@ -45,6 +45,7 @@ def _menu(title: str, build: Callable[[], tuple[str, dict]], backKey='b', backLa
 def user_choice(rows, fmt: Callable, title: str, emptyMsg="Nothing to show."):
     if not rows:
         print(Panel(emptyMsg, title=title))
+        return None
     msg = ''
     for i, row in enumerate(rows, 1):
         msg += f"\n{i}. {fmt(row)}"
@@ -57,7 +58,7 @@ def user_choice(rows, fmt: Callable, title: str, emptyMsg="Nothing to show."):
             return None
         if choice.isdigit() and 1 <= int(choice) <= len(rows):
             return rows[int(choice) - 1]
-        return "Invalid input"
+        print("Invalid input, try again")
 
 def _fmtArtistRow(row):
     # row: (artist_ID, artist_name, artist_genre, ...)
