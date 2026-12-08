@@ -64,11 +64,13 @@ def _fmtArtistRow(row):
     # row: (artist_ID, artist_name, artist_genre, ...)
     return f"{escape(row[1])} [dim]({escape(row[2] or 'no genre')})[/dim]"
 
+def _fmtArtistRowFollowers(row):
+    # row: (artist_id artist_name, artist_genre, Followers)
+    return f"{escape(row[1])} [dim]({escape(row[2] or 'no genre')})[/dim] - {row[3]} followers"
 
 def _fmtReleaseRow(row):
     # row: (release_title, release_date, artist_name, ...)
     return f"{escape(row[0])} [dim]by {escape(row[2])}, {_fmtDate(row[1])}[/dim]"
-
 
 def _ownsRelease(username, title, date):
     return bool(executeQuery("""
@@ -106,6 +108,8 @@ def displayListenerInfo(listener_username):
             '4': ("Look up artists", lambda: lookUpArtists(username)),
             '5': ("Recommended artists", lambda: recommendedArtists(username)),
             '6': ("My stats & purchases", lambda: viewStats(username)),
+            '7': ("View popular genres", lambda: popularGenres(username)),
+            '8': ("View popular artists", lambda: popularArtists(username)),
         }
         return msg, actions
 
@@ -323,6 +327,44 @@ def similarArtists(username, artistID, name):
                   "No similar artists found.")
     if row:
         viewArtist(username, row[0])
+
+def popularArtists(listener_username):
+    # Statement 17
+    rows = executeQuery("""
+        SELECT artist_ID, artist_name, artist_genre, COUNT(listener_username) [Followers]
+        FROM Artist
+        NATURAL JOIN ListenerFollows
+        GROUP BY artist_name
+        ORDER BY Followers DESC, artist_genre;
+    """)
+    row = user_choice(rows, _fmtArtistRowFollowers, "Most followed artists")
+    if row:
+        viewArtist(listener_username, row[0])
+
+def popularGenres(listener_username):
+    #Statement 6
+    rows = executeQuery("""
+        SELECT artist_genre [Genre], COUNT(*) [num_artists]
+        FROM Artist
+        GROUP BY Genre
+        ORDER BY num_artists DESC;
+    """)
+    row = user_choice(rows, _fmtPopularGenres, "Popular genres")
+    if row:
+        listGenreArtists(row[0], listener_username)
+
+def _fmtPopularGenres(row):
+    return f"{row[0]}: {row[1]} artists"
+
+def listGenreArtists(genre, listener_username):
+    rows = executeQuery("""
+        SELECT artist_ID, artist_name, artist_genre
+        FROM Artist
+        WHERE artist_genre = ?;
+    """, (genre,))
+    row = user_choice(rows, _fmtArtistRow,f"{genre} artists")
+    if row:
+        viewArtist(listener_username, row[0])
 
 
 # Music
