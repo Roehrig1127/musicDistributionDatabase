@@ -6,6 +6,8 @@ from rich import print
 from rich.markup import escape
 from rich.panel import Panel
 
+from datetime import datetime
+
 def _fmtMoney(value):
     return f"${value:.2f}"
 
@@ -87,12 +89,37 @@ def artistReleases(artistID):
         FROM MusicRelease WHERE release_artist = ? ORDER BY release_date DESC, release_title
     """, (artistID,))
 
-    row = user_choice(rows,
-                      lambda r: f"{escape(r[0])} ({_fmtDate(r[1])}, "
-                                f"{escape(r[2] or 'N/A')}, {_fmtMoney(r[3])})",
-                      "My releases", "You have no releases yet.")
-    if row is None:
+    # row = user_choice(rows,
+    #                   lambda r: f"{escape(r[0])} ({_fmtDate(r[1])}, "
+    #                             f"{escape(r[2] or 'N/A')}, {_fmtMoney(r[3])})",
+    #                   "My releases", "You have no releases yet.")
+    def fmt(r):
+        return f"{escape(r[0])} ({_fmtDate(r[1])}, {escape(r[2] or 'N/A')}, {_fmtMoney(r[3])})"
+    msg = ''
+    for i, row in enumerate(rows, 1):
+        msg += f"\n{i}. {fmt(row)}"
+    msg += "\nc. Create a new release"
+    print(Panel(msg, title="Releases"))
+
+    row = None
+    while True:
+        choice = input("Choose one (leave blank to return):")
+        if not choice:
+            return
+        if choice.isdigit() and 1 <= int(choice) <= len(rows):
+            row = rows[int(choice) - 1]
+            break
+        elif choice == "c":
+            createRelease(artistID)
+            return
+        print("Invalid input, try again")
+
+
+    
+    if choice is None:
         return
+    # if row is None:
+    #     return
 
     tracks = executeQuery("""
         SELECT track_ID, track_title, track_length FROM Track
@@ -105,6 +132,64 @@ def artistReleases(artistID):
 
     if tracks:
         trackCredits(tracks)
+
+def createRelease(artistID):
+    title = input("Enter the name of the release:")
+    desc = input("Enter the description of the release:")
+    release_type = user_choice(["Album", "EP", "Single"], lambda r: r, "Select release type") or "EP"
+    price = input("Enter the price of the release:")
+    if not price or not price.isdecimal():
+        price = 0
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    executeQuery("""
+        INSERT INTO MusicRelease
+        (release_title, release_date, release_description, release_price, release_type, release_artist)
+        VALUES
+        (?, ?, ?, ?, ?, ?)
+    """, (title, now, desc, price, release_type, artistID))
+
+    i = 1
+    while addTrack(i, artistID, title, now):
+        i+=1
+
+def _parseLength(text):
+    """Convert 'm:ss' or plain seconds to milliseconds; None if invalid."""
+    text = text.strip()
+    try:
+        if ':' in text:
+            minutes, seconds = text.split(':')
+            minutes, seconds = int(minutes), int(seconds)
+            if not 0 <= seconds < 60:
+                return None
+        else:
+            minutes, seconds = 0, int(text)
+    except ValueError:
+        return None
+    if minutes < 0 or seconds < 0:
+        return None
+    return (minutes * 60 + seconds) * 1000
+
+
+def addTrack(track_num, artistID, release_title, release_date):
+    title = input(f"Track {track_num} title (Enter to finish):")
+    if not title: 
+        return False
+    
+    description = input(f"Track {track_num} description:")
+    length = _parseLength(input(f"Track {track_num} length (m:ss):"))
+    while length is None:
+        length = _parseLength(input("Invalid length, use m:ss (e.g. 3:04):"))
+    lyrics = input(f"Track {track_num} lyrics:") or None
+    
+    executeQuery("""
+        INSERT INTO Track
+        (track_title, track_description, track_length, track_lyrics, released_on_title, released_on_date)
+        VALUES
+        (?, ?, ?, ?, ?, ?)
+    """, (title, description, length, lyrics, release_title, release_date))
+    
+    return True
 
 
 def editBio(artistID):
