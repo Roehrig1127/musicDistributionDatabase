@@ -1,0 +1,13 @@
+listeners:
+    view collection
+    look up artists
+    recommended artists
+    stats
+    popular genres
+
+artists:
+    edit bio
+    transactions
+    releases (make a new release)
+    write a post
+    
