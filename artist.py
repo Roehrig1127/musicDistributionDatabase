@@ -86,7 +86,8 @@ def artistReleases(artistID):
     # Statement 9: owned releases; track details are read-only here.
     rows = executeQuery("""
         SELECT release_title, release_date, release_type, release_price, release_description
-        FROM MusicRelease WHERE release_artist = ? ORDER BY release_date DESC, release_title
+        FROM MusicRelease WHERE release_artist = ? 
+        ORDER BY release_date DESC, release_title
     """, (artistID,))
 
     # row = user_choice(rows,
@@ -122,8 +123,10 @@ def artistReleases(artistID):
     #     return
 
     tracks = executeQuery("""
-        SELECT track_ID, track_title, track_length FROM Track
-        WHERE released_on_title = ? AND released_on_date = ? ORDER BY track_ID
+        SELECT track_ID, track_title, track_length 
+        FROM Track
+        WHERE released_on_title = ? AND released_on_date = ? 
+        ORDER BY track_ID
     """, (row[0], row[1]))
 
     _show(row[0], [escape(row[4] or '(no description)')] + [
@@ -199,15 +202,18 @@ def editBio(artistID):
     if bio == '/cancel':
         return
 
-    executeQuery("UPDATE Artist SET artist_bio = ? WHERE artist_ID = ?", (bio or None, artistID))
+    executeQuery("""UPDATE Artist SET artist_bio = ? 
+        WHERE artist_ID = ?""", (bio or None, artistID))
     print("[green]Bio updated.[/green]")
 
 
 def adjustPrices(artistID):
     # Statement 13: increase all prices by an amount.
     rows = executeQuery("""
-        SELECT release_title, release_date, release_price FROM MusicRelease
-        WHERE release_artist = ? ORDER BY release_date, release_title
+        SELECT release_title, release_date, release_price 
+        FROM MusicRelease
+        WHERE release_artist = ? 
+        ORDER BY release_date, release_title
     """, (artistID,))
 
     if not rows:
@@ -246,7 +252,8 @@ def adjustPrices(artistID):
         return
 
     executeQuery("""
-        UPDATE MusicRelease SET release_price = ROUND(release_price + ?, 2)
+        UPDATE MusicRelease 
+        SET release_price = ROUND(release_price + ?, 2)
         WHERE release_artist = ?
     """, (float(change), artistID))
     print("[green]Release prices updated.[/green]")
