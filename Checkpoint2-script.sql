@@ -19,10 +19,10 @@
 -- ============================================================================
 -- SECTION 1: SIMPLE STATEMENTS
 -- Statement 01: Nathan Roehrig 100%
--- Statement 02: Nathan Roehrig 100%
+-- Statement 02: Nathan Roehrig 50%, Evelyn Lobach 50%
 -- Statement 03: Nathan Roehrig 100%
 -- Statement 04: Nathan Roehrig 100%
--- Statement 05: Nathan Roehrig 100%
+-- Statement 05: Nathan Roehrig 50%, Evelyn Lobach 50%
 -- Statement 06: Evelyn Lobach 100%
 -- Statement 07: Evelyn Lobach 100%
 -- Statement 08: Evelyn Lobach 100%
@@ -74,13 +74,14 @@ FROM Post
 WHERE artist_ID = 1;
 
 -- ----------------------------------------------------------------------------
--- Statement 2: Tracks by Length
--- Explanation: Return all tracks sorted by their length
+-- Statement 2: Search artists
+-- Explanation: Return artists whose name or genre match 'Amber'
 -- ----------------------------------------------------------------------------
 
-SELECT track_ID as ID, track_title as Title, track_length/1000 as "Length (s)"
-FROM Track
-ORDER BY track_length DESC;
+SELECT artist_ID, artist_name, artist_genre
+FROM Artist
+WHERE artist_name LIKE 'Amber' OR artist_genre LIKE 'Amber'
+ORDER BY artist_name;
 
 -- ----------------------------------------------------------------------------
 -- Statement 3: Insert a New Listener
@@ -100,15 +101,12 @@ DELETE FROM Artist
 WHERE artist_id = 34;
 
 -- ----------------------------------------------------------------------------
--- Statement 5: Return Free Releases
--- Explanation: Retrieves all releases which cost $0 and sorts them by when 
--- they were released
+-- Statement 5: Write new post
+-- Explanation: Write a new post as artist 10
 -- ----------------------------------------------------------------------------
 
-SELECT release_title as Title, release_date as Date, release_type as type
-FROM MusicRelease
-WHERE release_price = 0
-ORDER BY release_date;
+INSERT INTO Post (post_timestamp, post_body, artist_ID)
+VALUES (datetime('now'), 'This is a new post', 10);
 
 -- ----------------------------------------------------------------------------
 -- Statement 6: Genre Artist Count
@@ -179,15 +177,14 @@ JOIN MusicRelease AS r
 WHERE r.release_artist = 4;
 
 -- ----------------------------------------------------------------------------
--- Statement 12: Get Posts Since a Day
--- Explanation: Aggregates all posts by artists and counts how many of them 
--- were posted since July of 2025
+-- Statement 12: Tracks on release
+-- Explanation: Selects all tracks from a specified release, in original order
 -- ----------------------------------------------------------------------------
 
-SELECT artist_ID, COUNT(*) AS post_count
-FROM Post
-WHERE post_timestamp >= '2025-07-01'
-GROUP BY artist_ID;
+SELECT track_ID, track_title, time(track_length/1000, 'unixepoch') AS track_length
+FROM Track
+WHERE released_on_title = 'Amber Orchard: Open Roads' AND released_on_date LIKE '2024-09-07%'
+ORDER BY track_ID;
 
 -- ----------------------------------------------------------------------------
 -- Statement 13: Artist Increases Prices
