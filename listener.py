@@ -115,6 +115,8 @@ def displayListenerInfo(listener_username):
             '9': ("View popular artists", lambda: popularArtists(username)),
             '10': ("Search by date", lambda: searchByDate(username)),
             '11': ("Top releases over time", lambda: topReleasesOverTime(username)),
+            '12': ("Most posting artists", lambda: mostPostingArtists(username)),
+            '13': ("Active artists this month", lambda: activeArtistsThisMonth(username)),
         }
         return msg, actions
 
@@ -422,6 +424,54 @@ def searchByDate(username):
         f"Artists with releases for {term}",
         "No releases found for that date.",
     )
+    if row:
+        viewArtist(username, row[0])
+
+def mostPostingArtists(username):
+    # Statement 22: Artists with the most posts
+    rows = executeQuery("""
+        WITH ArtistPostCounts AS (
+            SELECT a.artist_ID, a.artist_name, a.artist_genre, COUNT(p.post_id) AS post_count
+            FROM Artist AS a
+            LEFT JOIN Post AS p ON p.artist_ID = a.artist_ID
+            GROUP BY a.artist_ID
+        )
+        SELECT artist_ID, artist_name, artist_genre, post_count
+        FROM ArtistPostCounts
+        WHERE post_count = (SELECT MAX(post_count) FROM ArtistPostCounts)
+        ORDER BY artist_name
+    """)
+    row = user_choice(
+        rows,
+        lambda r: f"{_fmtArtistRow(r)} - {r[3]} posts",
+        "Most posting artists",
+        "No artists found.",
+    )
+    if row:
+        viewArtist(username, row[0])
+
+
+def activeArtistsThisMonth(username):
+    # Statement 25: Artists who posted or released music this month
+    rows = executeQuery("""
+        SELECT a.artist_ID, a.artist_name, a.artist_genre
+        FROM Artist AS a
+        WHERE EXISTS (
+            SELECT 1
+            FROM Post AS p
+            WHERE p.artist_ID = a.artist_ID
+              AND p.post_timestamp >= date('now', 'start of month')
+              AND p.post_timestamp < date('now', 'start of month', '+1 month')
+            UNION
+            SELECT 1
+            FROM MusicRelease AS m
+            WHERE m.release_artist = a.artist_ID
+              AND m.release_date >= date('now', 'start of month')
+              AND m.release_date < date('now', 'start of month', '+1 month')
+        )
+        ORDER BY a.artist_name
+    """)
+    row = user_choice(rows, _fmtArtistRow, "Active artists this month","No active artists this month.")
     if row:
         viewArtist(username, row[0])
 

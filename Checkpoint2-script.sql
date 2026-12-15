@@ -343,8 +343,8 @@ GROUP BY artist_1, artist_2
 HAVING COUNT(DISTINCT track_ID) > 1;
 
 -- ----------------------------------------------------------------------------
--- Statement 25: Existing Posts in March
--- Explanation: Returns all artists who released posts in March of 2025 using 
+-- Statement 25: Active artists in March
+-- Explanation: Returns all artists who released music or posts in March of 2025 using 
 -- an EXIST
 -- ----------------------------------------------------------------------------
 
@@ -356,6 +356,12 @@ WHERE EXISTS (
     WHERE p.artist_ID = a.artist_ID
       AND p.post_timestamp >= '2025-03-01'
       AND p.post_timestamp < '2025-04-01'
+    UNION
+    SELECT 1
+    FROM MusicRelease as m
+    WHERE m.release_artist = a.artist_ID
+    AND m.release_date >= '2025-03-01'
+    AND m.release_date < '2025-04-01'
 );
 
 -- ----------------------------------------------------------------------------
