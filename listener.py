@@ -1,3 +1,5 @@
+from datetime import date
+
 from backend.queryManagement import executeQuery
 from rich import print
 from rich.panel import Panel
@@ -108,8 +110,11 @@ def displayListenerInfo(listener_username):
             '4': ("Look up artists", lambda: lookUpArtists(username)),
             '5': ("Recommended artists", lambda: recommendedArtists(username)),
             '6': ("My stats & purchases", lambda: viewStats(username)),
-            '7': ("View popular genres", lambda: popularGenres(username)),
-            '8': ("View popular artists", lambda: popularArtists(username)),
+            '7': ("Popular genres", lambda: popularGenres(username)),
+            '8': ("Genres by artists", lambda: genresByArtistCount(username)),
+            '9': ("View popular artists", lambda: popularArtists(username)),
+            '10': ("Search by date", lambda: searchByDate(username)),
+            '11': ("Top releases over time", lambda: topReleasesOverTime(username)),
         }
         return msg, actions
 
@@ -342,32 +347,115 @@ def popularArtists(listener_username):
         viewArtist(listener_username, row[0])
 
 def popularGenres(listener_username):
-    #Statement 6
+    # Statement 19: Top five genres by total artist sales
+    rows = executeQuery("""
+        SELECT a.artist_genre, SUM(t.transaction_amount) AS total_amount
+        FROM Artist AS a
+        JOIN Transactions AS t ON t.artist_ID = a.artist_ID
+        GROUP BY a.artist_genre
+        ORDER BY total_amount DESC, a.artist_genre
+        LIMIT 5
+    """)
+    row = user_choice(
+        rows,
+        lambda r: f"{escape(r[0] or 'No genre')} - ${r[1]:.2f} in sales",
+        "Popular genres",
+        "No genre sales found.",
+    )
+    if row:
+        listGenreArtists(row[0], listener_username)
+
+
+def genresByArtistCount(listener_username):
+    # Statement 6: Number of artists per genre
     rows = executeQuery("""
         SELECT artist_genre [Genre], COUNT(*) [num_artists]
         FROM Artist
         GROUP BY Genre
         ORDER BY num_artists DESC;
     """)
-    row = user_choice(rows, _fmtPopularGenres, "Popular genres")
+    row = user_choice(
+        rows,
+        lambda r: f"{escape(r[0] or 'No genre')} - {r[1]} artists",
+        "Genres by artist count",
+    )
     if row:
         listGenreArtists(row[0], listener_username)
-
-def _fmtPopularGenres(row):
-    return f"{row[0]}: {row[1]} artists"
 
 def listGenreArtists(genre, listener_username):
     rows = executeQuery("""
         SELECT artist_ID, artist_name, artist_genre
         FROM Artist
-        WHERE artist_genre = ?;
+        WHERE artist_genre IS ?;
     """, (genre,))
-    row = user_choice(rows, _fmtArtistRow,f"{genre} artists")
+    row = user_choice(rows, _fmtArtistRow, escape(f"{genre} artists") if genre else "Artists with no genre")
     if row:
         viewArtist(listener_username, row[0])
 
 
 # Music
+
+def searchByDate(username):
+    while True:
+        term = input("Release date (YYYY-MM or YYYY-MM-DD, leave blank to return): ").strip()
+        if not term:
+            return
+        fullDate = f"{term}-01" if len(term) == 7 else term
+        try:
+            if date.fromisoformat(fullDate).isoformat() == fullDate:
+                break
+        except ValueError:
+            pass
+        print("Enter a valid date in YYYY-MM or YYYY-MM-DD format.")
+
+    # Statement 20: Artists who released music matching the given date
+    rows = executeQuery("""
+        SELECT DISTINCT a.artist_ID, a.artist_name, a.artist_genre
+        FROM Artist AS a
+        JOIN MusicRelease AS r ON r.release_artist = a.artist_ID
+        WHERE r.release_date LIKE ?
+        ORDER BY a.artist_name, a.artist_ID
+    """, (f"{term}%",))
+    row = user_choice(
+        rows,
+        _fmtArtistRow,
+        f"Artists with releases for {term}",
+        "No releases found for that date.",
+    )
+    if row:
+        viewArtist(username, row[0])
+
+
+def topReleasesOverTime(username):
+    # Statement 30: Highest-grossing release for each month of sales
+    rows = executeQuery("""
+        WITH ReleaseTotals AS (
+            SELECT strftime('%Y-%m', t.transaction_timestamp) AS month,
+                   r.release_title, r.release_date, a.artist_name,
+                   SUM(t.transaction_amount) AS total
+            FROM MusicRelease AS r
+            JOIN Transactions AS t USING (release_title, release_date)
+            JOIN Artist AS a ON a.artist_ID = r.release_artist
+            GROUP BY month, r.release_title, r.release_date
+        ), BestSelling AS (
+            SELECT release_title, release_date, artist_name, month, MAX(total) AS earnings
+            FROM ReleaseTotals
+            WHERE month IS NOT NULL
+            GROUP BY month
+        )
+        SELECT *
+        FROM BestSelling
+        ORDER BY month DESC
+    """)
+    row = user_choice(
+        rows,
+        lambda r: f"{r[3]} - {_fmtReleaseRow(r)} - ${r[4]:.2f} in sales",
+        "Top releases over time",
+        "No release sales found.",
+    )
+    if row:
+        viewRelease(username, row[0], row[1])
+
 
 def viewRelease(username, title, date):
     def build():

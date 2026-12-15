@@ -58,6 +58,8 @@ def displayArtistInfo(artistID):
             '7': ("Supporters", lambda: supporters(artistID)),
             '8': ("My posts", lambda: artistPosts(artistID, name)),
             '9': ("Write a post", lambda: writePost(artistID)),
+            '10': ("Active listeners", activeListeners),
+            '11': ("Largest transactions", lambda: largestTransactions(artistID)),
             'd': ("Delete my artist account", lambda: deleteAccount(artistID)),
         }
 
@@ -80,6 +82,40 @@ def recentTransactions(artistID):
         f" | {escape(r[4] or '(deleted release)')}\n  {escape(r[2] or '(no message)')}"
         for r in rows
     ), "No transactions in the past 12 months.")
+
+
+def activeListeners():
+    # Statement 14: Listeners who follow at least 10 distinct artists.
+    rows = executeQuery("""
+        SELECT listener_username, COUNT(DISTINCT artist_ID) AS artists_followed
+        FROM ListenerFollows
+        WHERE listener_username IS NOT NULL
+        GROUP BY listener_username
+        HAVING COUNT(DISTINCT artist_ID) >= 10
+        ORDER BY artists_followed DESC, listener_username
+    """)
+
+    _show("Active listeners", (
+        f"{escape(username)} follows {count} artists" for username, count in rows
+    ), "No listeners follow at least 10 artists.")
+
+
+def largestTransactions(artistID):
+    # Statement 15: Transactions above the signed-in artist's own average.
+    rows = executeQuery("""
+        SELECT transaction_id, transaction_amount
+        FROM Transactions
+        WHERE artist_ID = :artist_id AND transaction_amount > (
+            SELECT AVG(transaction_amount)
+            FROM Transactions
+            WHERE artist_ID = :artist_id
+        )
+        ORDER BY transaction_amount DESC, transaction_id
+    """, {"artist_id": artistID})
+
+    _show("Largest transactions", (
+        f"Transaction #{transactionID} - {_fmtMoney(amount)}" for transactionID, amount in rows
+    ), "No transactions above your average.")
 
 
 def artistReleases(artistID):
