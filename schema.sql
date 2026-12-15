@@ -1,12 +1,12 @@
-DROP TABLE Artist;
-DROP TABLE Listener;
-DROP TABLE ListenerCollection;
-DROP TABLE ListenerFollows;
-DROP TABLE MusicRelease;
-DROP TABLE Post;
-DROP TABLE Track;
-DROP TABLE TrackCredits;
-DROP TABLE Transactions;
+DROP TABLE IF EXISTS Artist;
+DROP TABLE IF EXISTS Listener;
+DROP TABLE IF EXISTS ListenerCollection;
+DROP TABLE IF EXISTS ListenerFollows;
+DROP TABLE IF EXISTS MusicRelease;
+DROP TABLE IF EXISTS Post;
+DROP TABLE IF EXISTS Track;
+DROP TABLE IF EXISTS TrackCredits;
+DROP TABLE IF EXISTS Transactions;
 
 CREATE TABLE Listener (
     listener_username VARCHAR(100) PRIMARY KEY,
