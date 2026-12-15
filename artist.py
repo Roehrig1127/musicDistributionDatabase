@@ -9,6 +9,10 @@ from rich.panel import Panel
 from datetime import datetime
 
 def _fmtMoney(value):
+    """
+    Input: a float
+    Output: a string up to the second decimal
+    """
     return f"${value:.2f}"
 
 
@@ -17,6 +21,12 @@ def _show(title, lines, empty="Nothing to show."):
 
 
 def displayArtistInfo(artistID):
+    """
+    Entry point from start.py, defines a view used throughout the 
+    queries, as well as the default menu
+
+    Input: an int representing the Artist's ID
+    """
     # Statement 21: View for artists who collab with one another
     executeQuery("""
         CREATE VIEW IF NOT EXISTS CollaboratingArtists AS
@@ -173,6 +183,10 @@ def artistReleases(artistID):
         trackCredits(tracks)
 
 def createRelease(artistID):
+    """
+    Prompts the artist to enter the info for a new release
+    they are publishing to the database
+    """
     title = input("Enter the name of the release:")
     desc = input("Enter the description of the release:")
     release_type = user_choice(["Album", "EP", "Single"], lambda r: r, "Select release type") or "EP"
@@ -211,6 +225,9 @@ def _parseLength(text):
 
 
 def addTrack(track_num, artistID, release_title, release_date):
+    """
+    Prompts the artist to publish a new track to the input release
+    """
     title = input(f"Track {track_num} title (Enter to finish):")
     if not title: 
         return False
@@ -369,6 +386,10 @@ def writePost(artistID):
 
 
 def deleteAccount(artistID):
+    """
+    Removes the artists account from the Artist table. All references are handled 
+    by the database schema
+    """
     print("[red]Deleting your account permanently removes your releases, tracks, credits, "
           "posts, follows, and collection entries for your releases. "
           "Transaction records are retained.[/red]")

@@ -5,6 +5,10 @@ from sqlite3 import Error
 database = None
 
 def openConnection(_dbFile):
+    """
+    Opens the connection to the database and enforces primary keys
+    Returns a connection to the database
+    """
     if _dbFile is None:
         raise RuntimeError("No database configured. Run python start.py path/to/db.")
     conn = None
@@ -17,6 +21,9 @@ def openConnection(_dbFile):
     return conn
 
 def closeConnection(_conn, _dbFile):
+    """
+    Closes the connection to the database
+    """
     try:
         _conn.close()
     except Error as e:
@@ -57,17 +64,17 @@ def executeBulkRead(query, parameters = ()):
     curr = _conn.cursor()
 
     try:
-        curr.execute("PRAGMA query_only = ON;")
+        curr.execute("PRAGMA query_only = ON;") # Ensures the query is only used for reads
         ret = []
         for values in parameters:
             curr.execute(query, values)
             ret.append(curr.fetchall())
+        curr.execute("PRAGMA query_only = OFF;") # Resets the database state to allow execution
     except Error as e:
         raise(e)
     finally:
         closeConnection(_conn, database)
     
-
     return ret
 
 
@@ -92,4 +99,5 @@ def executeBulkWrite(query, parameters=()):
     finally:
         closeConnection(_conn, database)
 
+    # returns row count to verify correctness
     return ret

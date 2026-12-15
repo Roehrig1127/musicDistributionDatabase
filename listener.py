@@ -9,6 +9,10 @@ from typing import Callable
 ### Helpers
 
 def _fmtLength(ms):
+    """
+    Input: an integer representing time in milliseconds
+    Output: MM:SS where XX is minutes and SS is seconds
+    """
     if ms is None:
         return "?:??"
     seconds = ms // 1000
@@ -16,10 +20,18 @@ def _fmtLength(ms):
 
 
 def _fmtPrice(price):
+    """
+    Input: a positive float
+    Output: "Free" is the input is 0, or the input formatted to a string otherwise
+    """
     return "Free" if float(price) == 0 else f"${float(price):.2f}"
 
 
 def _fmtDate(date):
+    """
+    Input: a SQL Timestamp object
+    Output: the timestamp formatted to a string
+    """
     return str(date)[:10] if date else "?"
 
 
@@ -51,7 +63,7 @@ def user_choice(rows, fmt: Callable, title: str, emptyMsg="Nothing to show."):
     msg = ''
     for i, row in enumerate(rows, 1):
         msg += f"\n{i}. {fmt(row)}"
-    print(Panel(msg, title=title))
+    print(Panel(msg, title=title)) # Prints out all of the options a user can submit
 
     # user selection
     while True:
@@ -75,6 +87,10 @@ def _fmtReleaseRow(row):
     return f"{escape(row[0])} [dim]by {escape(row[2])}, {_fmtDate(row[1])}[/dim]"
 
 def _ownsRelease(username, title, date):
+    """
+    Returns the a release based on the user's username and uniquely identifiable 
+    information on the release
+    """
     return bool(executeQuery("""
         SELECT 1
         FROM ListenerCollection
@@ -93,6 +109,10 @@ def _isFollowing(username, artistID):
 ### Listener menu
 
 def displayListenerInfo(listener_username):
+    """
+    Primary user menu, entered from start.py
+    Input: a user's username
+    """
     username = listener_username
 
     def build():
@@ -103,6 +123,9 @@ def displayListenerInfo(listener_username):
         """, (username,))[0][0]
         msg = f"About me: {escape(bio or '(no bio)')}"
 
+        #Defines all actions a user can take, with the leading number
+        #defining the expected input strings and the lambda functions
+        #being the executed functions if those strings are input
         actions: dict[str, tuple[str, Callable]] = {
             '1': ("View collection", lambda: viewCollection(username)),
             '2': ("Followed artists", lambda: followedArtists(username)),
@@ -176,7 +199,7 @@ def viewFeed(username):
         res,
         lambda r: f"[bold]{escape(r[1])}[/bold] [dim]{r[2]}[/dim]\n   {escape(r[3] or '')}",
         "Feed: latest from artists you follow",
-        "No posts yet. Follow some artists to fill your feed!",
+        "No posts yet. Follow some artists to fill your feed!", #message if there are no posts to view
     )
     if row:
         viewArtist(username, row[0])
@@ -254,6 +277,10 @@ def viewArtist(username, artistID):
 
 
 def toggleFollow(username, artistID, name):
+    """
+    Either removes a listener, artist pair from ListenerFollows
+    or adds the pair, depending on if they are already in the table
+    """
     if _isFollowing(username, artistID):
         executeQuery("""
             DELETE FROM ListenerFollows
@@ -398,6 +425,8 @@ def listGenreArtists(genre, listener_username):
 # Music
 
 def searchByDate(username):
+
+    #Validates that the user inputs a valid date into the input
     while True:
         term = input("Release date (YYYY-MM or YYYY-MM-DD, leave blank to return): ").strip()
         if not term:
@@ -411,11 +440,13 @@ def searchByDate(username):
         print("Enter a valid date in YYYY-MM or YYYY-MM-DD format.")
 
     # Statement 20: Artists who released music matching the given date
+    # r.release_date LIKE ? is agnostic to if the date is specific or 
+    # a month; it will return the corresponding data properly 
     rows = executeQuery("""
         SELECT DISTINCT a.artist_ID, a.artist_name, a.artist_genre
         FROM Artist AS a
         JOIN MusicRelease AS r ON r.release_artist = a.artist_ID
-        WHERE r.release_date LIKE ?
+        WHERE r.release_date LIKE ? 
         ORDER BY a.artist_name, a.artist_ID
     """, (f"{term}%",))
     row = user_choice(
@@ -508,6 +539,9 @@ def topReleasesOverTime(username):
 
 
 def viewRelease(username, title, date):
+    """
+    Displays data about the input release identified by title and date
+    """
     def build():
         info = executeQuery("""
             SELECT release_description, release_price, release_type,
@@ -547,6 +581,9 @@ def viewRelease(username, title, date):
 
 
 def _releaseTracks(title, date):
+    """
+    Displays all tracks on a given release
+    """
     return executeQuery("""
         SELECT track_ID, track_title, track_length
         FROM Track
@@ -556,6 +593,11 @@ def _releaseTracks(title, date):
 
 
 def buyRelease(username, title, date, price, artistID, artistName):
+    """
+    Allows a user to buy a release; the user is able to pay any price 
+    so long as it is at least as much as the listed price, and is then added
+    immediately to their collection via a trigger
+    """
     price = float(price)
 
     while True:
@@ -600,11 +642,17 @@ def buyRelease(username, title, date, price, artistID, artistName):
 
 
 def _listen(trackTitle, artistName, length):
+    """
+    Represents the act of listening to a track
+    """
     print(f"[cyan] Listened to \"{escape(trackTitle)}\" by {escape(artistName)} "
           f"({_fmtLength(length)})[/cyan]")
 
 
 def listenToTrack(tracks, artistName):
+    """
+    Allows the user to input a track to listen to
+    """
     row = user_choice(tracks,
                   lambda t: f"{escape(t[1])} [dim]{_fmtLength(t[2])}[/dim]",
                   "Pick a track", "This release has no tracks.")
@@ -623,6 +671,9 @@ def listenToRelease(tracks, title, artistName):
 
 
 def trackCredits(tracks):
+    """
+    Displays the credits for the given input track 
+    """
     row = user_choice(tracks,
                   lambda t: f"{escape(t[1])} [dim]{_fmtLength(t[2])}[/dim]",
                   "Pick a track", "This release has no tracks.")

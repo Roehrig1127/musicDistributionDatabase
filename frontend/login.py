@@ -26,6 +26,10 @@ def login():
 
 
 def listenerLogin():
+    """
+    Queries the Listener database for the given listener input info
+    returns ("L", listener_username)
+    """
     while True:
         username = _requiredInput("Listener username: ")
         listeners = executeQuery(
@@ -40,6 +44,10 @@ def listenerLogin():
 
 
 def artistLogin():
+    """
+    Queries the Listener database for the given artist input info
+    returns ("A", artist_username)
+    """
     while True:
         try:
             artistID = int(input("Artist ID: ").strip())
@@ -53,11 +61,19 @@ def artistLogin():
         )
         if artists:
             print(f"Welcome, {artists[0][1]}!")
+            print(artists[0])
             return ("A", artists[0])
         print("No artist found with that ID. Please try again.")
 
 
 def newUser():
+    """
+    Creates a new user account, based on the input information
+
+    Returns of the following form:
+    1. ("L", listener_username) if the user is a listener
+    2. ("A", artist_username) is the user is an artist
+    """
     while True:
         userType = input("Create a listener (L) or artist (A) account: ").strip().upper()
         if userType in ("L", "A"):

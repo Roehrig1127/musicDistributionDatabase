@@ -8,6 +8,11 @@ from artist import displayArtistInfo
 
 
 def main():
+    """
+    Program entry point, calls out to login.py to get user information, then passes
+    to either listener.py or artist.py to begin the primary user loop.
+    """
+
     parser = argparse.ArgumentParser(description="Run with the specified SQLite database.")
     parser.add_argument("database", help="Path to the SQLite database file")
     args = parser.parse_args()
